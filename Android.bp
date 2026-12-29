@@ -1,0 +1,296 @@
+// Tesseract OCR for LineageOS for PCs: the LSTM engine only (DISABLED_LEGACY_ENGINE, tessdata_fast models),
+// without ScrollView, libcurl, libarchive or libtiff. The app hands over pixels Android decoded
+// (TessBaseAPI::SetImage; Viewer's text selection, packages/apps/PcViewer/jni). NDK variant (sdk_version),
+// so an app can embed it. The upstream build is CMake (CMakeLists.txt, cmake/SourceLists.cmake): this file
+// follows its source lists and its per-file SIMD flags (x86 and x86_64; other architectures get the generic
+// code). android/include/tesseract/version.h is version.h.in filled for this tag.
+package {
+    default_applicable_licenses: ["external_tesseract_license"],
+}
+
+license {
+    name: "external_tesseract_license",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-Apache-2.0"],
+    license_text: ["LICENSE"],
+}
+
+X86_SIMD = [
+    "-DHAVE_SSE4_1",
+    "-DHAVE_AVX",
+    "-DHAVE_AVX2",
+    "-DHAVE_FMA",
+    "-DHAVE_AVX512F",
+    "-DHAVE_AVX512VNNI",
+]
+
+cc_defaults {
+    name: "libtesseract_defaults",
+    sdk_version: "current",
+    stl: "c++_static",
+    cpp_std: "c++17",
+    local_include_dirs: [
+        "include",
+        "android/include",
+        "src/api",
+        "src/arch",
+        "src/ccmain",
+        "src/ccstruct",
+        "src/ccutil",
+        "src/classify",
+        "src/cutil",
+        "src/dict",
+        "src/lstm",
+        "src/textord",
+        "src/viewer",
+        "src/wordrec",
+    ],
+    static_libs: ["libleptonica"],
+    cflags: [
+        "-DDISABLED_LEGACY_ENGINE",
+        "-DGRAPHICS_DISABLED",
+        "-DFAST_FLOAT=1",
+        "-DOPENMP_SIMD",
+        "-fexceptions",
+        "-Wno-unused-parameter",
+        "-Wno-unused-variable",
+        "-Wno-unused-but-set-variable",
+        "-Wno-unused-private-field",
+        "-Wno-sign-compare",
+        "-Wno-missing-field-initializers",
+        "-Wno-deprecated-declarations",
+        "-Wno-implicit-fallthrough",
+        "-Wno-unknown-pragmas",
+        "-Wno-pass-failed",
+        "-Wno-error",
+    ],
+    rtti: true,
+    // The kernels CMake enables on x86; other architectures use the generic code only.
+    arch: {
+        x86: {
+            cflags: X86_SIMD,
+        },
+        x86_64: {
+            cflags: X86_SIMD,
+        },
+    },
+}
+
+// The SIMD kernels: each group only with its own instruction set; simddetect.cpp picks one at run time.
+cc_library_static {
+    name: "libtesseract_avx",
+    defaults: ["libtesseract_defaults"],
+    arch: {
+        x86: {
+            srcs: ["src/arch/dotproductavx.cpp"],
+            cflags: ["-mavx"],
+        },
+        x86_64: {
+            srcs: ["src/arch/dotproductavx.cpp"],
+            cflags: ["-mavx"],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libtesseract_avx2",
+    defaults: ["libtesseract_defaults"],
+    arch: {
+        x86: {
+            srcs: [
+                "src/arch/functionsavx2.cpp",
+                "src/arch/intsimdmatrixavx2.cpp",
+            ],
+            cflags: ["-mavx2"],
+        },
+        x86_64: {
+            srcs: [
+                "src/arch/functionsavx2.cpp",
+                "src/arch/intsimdmatrixavx2.cpp",
+            ],
+            cflags: ["-mavx2"],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libtesseract_avx512f",
+    defaults: ["libtesseract_defaults"],
+    arch: {
+        x86: {
+            srcs: ["src/arch/dotproductavx512.cpp"],
+            cflags: ["-mavx512f"],
+        },
+        x86_64: {
+            srcs: ["src/arch/dotproductavx512.cpp"],
+            cflags: ["-mavx512f"],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libtesseract_avx512vnni",
+    defaults: ["libtesseract_defaults"],
+    arch: {
+        x86: {
+            srcs: ["src/arch/intsimdmatrixavx512vnni.cpp"],
+            cflags: [
+                "-mavx512vnni",
+                "-mavx512vl",
+            ],
+        },
+        x86_64: {
+            srcs: ["src/arch/intsimdmatrixavx512vnni.cpp"],
+            cflags: [
+                "-mavx512vnni",
+                "-mavx512vl",
+            ],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libtesseract_fma",
+    defaults: ["libtesseract_defaults"],
+    arch: {
+        x86: {
+            srcs: ["src/arch/dotproductfma.cpp"],
+            cflags: ["-mfma"],
+        },
+        x86_64: {
+            srcs: ["src/arch/dotproductfma.cpp"],
+            cflags: ["-mfma"],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libtesseract_sse41",
+    defaults: ["libtesseract_defaults"],
+    arch: {
+        x86: {
+            srcs: [
+                "src/arch/dotproductsse.cpp",
+                "src/arch/intsimdmatrixsse.cpp",
+            ],
+            cflags: ["-msse4.1"],
+        },
+        x86_64: {
+            srcs: [
+                "src/arch/dotproductsse.cpp",
+                "src/arch/intsimdmatrixsse.cpp",
+            ],
+            cflags: ["-msse4.1"],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libtesseract_dotproduct",
+    defaults: ["libtesseract_defaults"],
+    srcs: ["src/arch/dotproduct.cpp"],
+    cflags: [
+        "-O3",
+        "-ffast-math",
+        "-fopenmp-simd",
+    ],
+}
+
+cc_library_static {
+    name: "libtesseract",
+    defaults: ["libtesseract_defaults"],
+    visibility: ["//visibility:public"],
+    srcs: [
+        "src/api/*.cpp",
+        "src/arch/simddetect.cpp",
+        "src/arch/intsimdmatrix.cpp",
+        "src/ccmain/*.cpp",
+        "src/ccstruct/*.cpp",
+        "src/ccutil/*.cpp",
+        "src/classify/*.cpp",
+        "src/cutil/*.cpp",
+        "src/dict/*.cpp",
+        "src/lstm/*.cpp",
+        "src/textord/*.cpp",
+        "src/viewer/*.cpp",
+        "src/wordrec/*.cpp",
+    ],
+    // cmake/SourceLists.cmake's TESSERACT_SRC_LEGACY (DISABLED_LEGACY_ENGINE removes them there too).
+    exclude_srcs: [
+        "src/ccmain/adaptions.cpp",
+        "src/ccmain/docqual.cpp",
+        "src/ccmain/equationdetect.cpp",
+        "src/ccmain/fixspace.cpp",
+        "src/ccmain/fixxht.cpp",
+        "src/ccmain/osdetect.cpp",
+        "src/ccmain/par_control.cpp",
+        "src/ccmain/recogtraining.cpp",
+        "src/ccmain/superscript.cpp",
+        "src/ccmain/tessbox.cpp",
+        "src/ccmain/tfacepp.cpp",
+        "src/ccstruct/fontinfo.cpp",
+        "src/ccstruct/params_training_featdef.cpp",
+        "src/ccutil/ambigs.cpp",
+        "src/ccutil/bitvector.cpp",
+        "src/ccutil/indexmapbidi.cpp",
+        "src/classify/adaptive.cpp",
+        "src/classify/adaptmatch.cpp",
+        "src/classify/blobclass.cpp",
+        "src/classify/cluster.cpp",
+        "src/classify/clusttool.cpp",
+        "src/classify/cutoffs.cpp",
+        "src/classify/featdefs.cpp",
+        "src/classify/float2int.cpp",
+        "src/classify/fpoint.cpp",
+        "src/classify/intfeaturespace.cpp",
+        "src/classify/intfx.cpp",
+        "src/classify/intmatcher.cpp",
+        "src/classify/intproto.cpp",
+        "src/classify/kdtree.cpp",
+        "src/classify/mfoutline.cpp",
+        "src/classify/mfx.cpp",
+        "src/classify/normfeat.cpp",
+        "src/classify/normmatch.cpp",
+        "src/classify/ocrfeatures.cpp",
+        "src/classify/outfeat.cpp",
+        "src/classify/picofeat.cpp",
+        "src/classify/protos.cpp",
+        "src/classify/shapeclassifier.cpp",
+        "src/classify/shapetable.cpp",
+        "src/classify/tessclassifier.cpp",
+        "src/classify/trainingsample.cpp",
+        "src/dict/permdawg.cpp",
+        "src/dict/hyphen.cpp",
+        "src/wordrec/associate.cpp",
+        "src/wordrec/chop.cpp",
+        "src/wordrec/chopper.cpp",
+        "src/wordrec/drawfx.cpp",
+        "src/wordrec/findseam.cpp",
+        "src/wordrec/gradechop.cpp",
+        "src/wordrec/language_model.cpp",
+        "src/wordrec/lm_consistency.cpp",
+        "src/wordrec/lm_pain_points.cpp",
+        "src/wordrec/lm_state.cpp",
+        "src/wordrec/outlines.cpp",
+        "src/wordrec/params_model.cpp",
+        "src/wordrec/pieces.cpp",
+        "src/wordrec/plotedges.cpp",
+        "src/wordrec/render.cpp",
+        "src/wordrec/segsearch.cpp",
+        "src/wordrec/wordclass.cpp",
+    ],
+    whole_static_libs: [
+        "libtesseract_avx",
+        "libtesseract_avx2",
+        "libtesseract_avx512f",
+        "libtesseract_avx512vnni",
+        "libtesseract_fma",
+        "libtesseract_sse41",
+        "libtesseract_dotproduct",
+    ],
+    export_include_dirs: [
+        "include",
+        "android/include",
+    ],
+    export_static_lib_headers: ["libleptonica"],
+}
